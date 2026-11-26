@@ -99,11 +99,12 @@ it was removed and is not part of this release. The included `LICENSE` is the AR
 project's BSD 2-Clause license, retained because the pipeline builds on ARVO data and
 tooling.
 
-## My role
+## Development process (AI-assisted)
 
-I framed the attribution problem, designed the heuristic labelling rules and the
-staged LLM pipeline, ran the experiments, and analyzed where the synthesis stage went
-wrong. Much of the code was written with AI coding assistants under my direction; I
-reviewed it, debugged the pipeline and verified the reported numbers.
+Built with AI-assisted development: AI coding assistants generated much of the code
+and documentation, which was then run, debugged and revised.
+
+- **Verified from the repository history:** all commits in the original repository are by Jiwon Hwang (accounts `J1w0n-H` / `Jiwon Hwang`); the metric reproduction above was re-run on 2026-11-26.
+- **Author's account, not verifiable from the repository:** framing the attribution problem, designing the heuristic labelling rules and the staged LLM pipeline, running the experiments and the error analysis.
 
 Author: Jiwon Hwang

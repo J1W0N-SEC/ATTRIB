@@ -39,6 +39,8 @@ EXPECTED = {
     "517.stage2.draft_rule": "85.49% / 73.24% / 46.43% (39/84) / 56.52%",
     "517.stage2.unknown_as_error": "82.40% / 71.45% / 46.43% (39/84) / 56.52%",
     "52.stage1_vs_stage3": "14 changed, 2 fixed, 12 broken; per-case 84.62%",
+    "52.stage1_provenance": "stage1 from the 517-run checkpoint (14/14 CSV rows match); pilot features differ in 52/52 cases",
+    "52.stage1.unknown_as_error": "84.62% / 86.30% / 53.33% (8/15) / 88.89%",
     "517.label_mentions": "117/125 sub-groups, 481/517 cases",
     "52.label_mentions": "14/14 sub-groups, 52/52 cases",
     "517.labels_in_prompt": "445/517 cases",
@@ -154,8 +156,23 @@ def pilot_disagreements(label52):
     broke = sum(r["stage1_correct"] == "True" and r["stage3_correct"] == "False" for r in rows)
     final = load("evaluation_results_uuv52_regen.json")["detailed_results"]
     stage3_correct = sum(r["type_match"] for r in final)
-    return {"52.stage1_vs_stage3": (f"{len(rows)} changed, {fixed} fixed, {broke} broken; "
-                                    f"per-case {pct((stage3_correct + broke - fixed) / len(final))}")}
+    # Where the pilot's "Stage 1" answers come from: the CSV's stage1 column equals the
+    # 517-case run's Module 1 checkpoint, while the pilot's Stage 3 comes from a separate
+    # run whose features differ. So the CSV compares two runs, not two stages of one run.
+    ck = load("llm_inference_results_checkpoint_module1_bugtype_groups.json")
+    s1_517 = {int(k): v["root_cause_type"] for g in ck["bug_type_groups"] for k, v in g["individual_root_causes"].items()}
+    same = sum(s1_517.get(int(r["localId"])) == r["stage1_type"] for r in rows)
+    pilot_feat = {int(f["localId"]): f for f in load("llm_inference_results_partial.json")["features"]}
+    full_feat = {int(f["localId"]): f for f in load("llm_inference_results.json")["features"]}
+    differ = sum(json.dumps(pilot_feat[i].get("patch_summary")) != json.dumps(full_feat[i].get("patch_summary")) for i in pilot_feat)
+    label52 = {r["localId"]: r["gt_type"] for r in final}
+    return {
+        "52.stage1_vs_stage3": (f"{len(rows)} changed, {fixed} fixed, {broke} broken; "
+                                f"per-case {pct((stage3_correct + broke - fixed) / len(final))}"),
+        "52.stage1_provenance": (f"stage1 from the 517-run checkpoint ({same}/{len(rows)} CSV rows match); "
+                                 f"pilot features differ in {differ}/{len(pilot_feat)} cases"),
+        "52.stage1.unknown_as_error": stage_summary(confusion({i: s1_517.get(i) for i in label52}, label52)),
+    }
 
 
 def compute():

@@ -39,6 +39,7 @@ from dataclasses import dataclass, asdict
 
 # Import extract_from_db functions
 sys.path.insert(0, str(Path(__file__).parent))
+from label_isolation import assert_no_label_text, withhold_labels_local_ids
 try:
     # Try importing from 01_extract_from_db.py (file name starts with number)
     import importlib.util
@@ -227,6 +228,8 @@ class LLMInferenceModules:
         
         self.llm_api_key = llm_api_key
         self.llm_model = llm_model
+        # Set by --withhold-labels: every prompt is checked for reference-label text.
+        self.label_guard = False
         
     def call_llm(self, prompt: str, system_prompt: Optional[str] = None, logger: Optional[logging.Logger] = None, max_retries: int = 3) -> str:
         """
@@ -247,6 +250,10 @@ class LLMInferenceModules:
         # Set timeout for API calls (60 seconds default, 120 seconds for long requests)
         timeout = 120.0
         
+        if self.label_guard:
+            assert_no_label_text(prompt)
+            assert_no_label_text(system_prompt)
+
         messages = []
         if system_prompt:
             messages.append({"role": "system", "content": system_prompt})
@@ -4872,6 +4879,51 @@ def _save_checkpoint(checkpoint_file: str, features_list: List, cluster_infos: L
     except Exception as e:
         logger.error(f"Failed to save checkpoint: {e}")
 
+def load_ground_truth(gt_file, logger):
+    """Historical behavior: load and normalize the heuristic reference file."""
+    gt_dict = {}
+    gt_data = None
+    try:
+        with open(gt_file, 'r') as f:
+            gt_data = json.load(f)
+        gt_list = gt_data.get('ground_truth', [])
+        
+        # Normalize GT: If project_name == dependency name, it's Main_Project_Specific
+        normalized_gt_list = []
+        for gt in gt_list:
+            normalized_gt = gt.copy()
+            project_name = normalized_gt.get('project_name', '').lower().strip()
+            dep_info = normalized_gt.get('Heuristically_Root_Cause_Dependency', {})
+            
+            # Extract dependency name
+            if isinstance(dep_info, dict):
+                dep_name = dep_info.get('name', '').lower().strip()
+            elif isinstance(dep_info, str):
+                dep_name = dep_info.lower().strip()
+            else:
+                dep_name = ''
+            
+            # If project_name == dependency name, normalize to Main_Project_Specific
+            if project_name and dep_name and project_name == dep_name:
+                normalized_gt['Heuristically_Root_Cause_Type'] = 'Main_Project_Specific'
+                normalized_gt['Heuristically_Root_Cause_Dependency'] = None
+                if logger:
+                    logger.debug(f"Normalized GT for localId {normalized_gt.get('localId')}: "
+                               f"project_name ({project_name}) == dependency name, "
+                               f"set to Main_Project_Specific with dependency=None")
+            
+            normalized_gt_list.append(normalized_gt)
+        
+        gt_dict = {gt.get('localId'): gt for gt in normalized_gt_list}
+        logger.info(f"Loaded {len(gt_dict)} Ground Truth entries (normalized) for discrepancy analysis")
+    except Exception as e:
+        logger.warning(f"Could not load Ground Truth file: {e}")
+        gt_dict = {}
+        gt_data = None
+    
+    return gt_dict, gt_data
+
+
 def main():
     parser = argparse.ArgumentParser(description='LLM-Based Inference Modules')
     parser.add_argument('--gt-file', type=str, default='ground_truth.json', help='Ground Truth JSON file')
@@ -4899,8 +4951,19 @@ def main():
     parser.add_argument('--no-patch-summary', action='store_true', help='Disable patch summary (experiment mode, faster)')
     parser.add_argument('--no-dependency-description', action='store_true', help='Disable dependency description (experiment mode, faster)')
     parser.add_argument('--no-reasoning-summary', action='store_true', help='Disable LLM reasoning summary (experiment mode, faster, longest step)')
+    parser.add_argument('--withhold-labels', action='store_true',
+                        help='Label-free run: never load --gt-file, check prompts for label text, '
+                             'take cases only from --localIds/--sample-file (see code/label_isolation.py)')
+    parser.add_argument('--sample-file', type=str, help='Pre-registered case list (JSON/CSV/txt) for --withhold-labels')
     
     args = parser.parse_args()
+    if args.withhold_labels:
+        try:
+            args.localIds = [','.join(str(i) for i in withhold_labels_local_ids(args))]
+        except ValueError as exc:
+            parser.error(str(exc))
+    elif args.sample_file:
+        parser.error('--sample-file is only used with --withhold-labels')
     
     # Setup logging
     log_file = args.log_file or args.output.replace('.json', '.log')
@@ -4939,47 +5002,15 @@ def main():
     )
     logger.info(f"Using LLM API with model: {args.llm_model}")
     
-    # Load Ground Truth for discrepancy analysis
-    gt_dict = {}
-    gt_data = None
-    try:
-        with open(args.gt_file, 'r') as f:
-            gt_data = json.load(f)
-        gt_list = gt_data.get('ground_truth', [])
-        
-        # Normalize GT: If project_name == dependency name, it's Main_Project_Specific
-        normalized_gt_list = []
-        for gt in gt_list:
-            normalized_gt = gt.copy()
-            project_name = normalized_gt.get('project_name', '').lower().strip()
-            dep_info = normalized_gt.get('Heuristically_Root_Cause_Dependency', {})
-            
-            # Extract dependency name
-            if isinstance(dep_info, dict):
-                dep_name = dep_info.get('name', '').lower().strip()
-            elif isinstance(dep_info, str):
-                dep_name = dep_info.lower().strip()
-            else:
-                dep_name = ''
-            
-            # If project_name == dependency name, normalize to Main_Project_Specific
-            if project_name and dep_name and project_name == dep_name:
-                normalized_gt['Heuristically_Root_Cause_Type'] = 'Main_Project_Specific'
-                normalized_gt['Heuristically_Root_Cause_Dependency'] = None
-                if logger:
-                    logger.debug(f"Normalized GT for localId {normalized_gt.get('localId')}: "
-                               f"project_name ({project_name}) == dependency name, "
-                               f"set to Main_Project_Specific with dependency=None")
-            
-            normalized_gt_list.append(normalized_gt)
-        
-        gt_dict = {gt.get('localId'): gt for gt in normalized_gt_list}
-        logger.info(f"Loaded {len(gt_dict)} Ground Truth entries (normalized) for discrepancy analysis")
-    except Exception as e:
-        logger.warning(f"Could not load Ground Truth file: {e}")
-        gt_dict = {}
-        gt_data = None
-    
+    # Load Ground Truth for discrepancy analysis (historical, label-informed mode).
+    # --withhold-labels never opens the reference file; see code/label_isolation.py.
+    if args.withhold_labels:
+        gt_dict, gt_data = {}, None
+        llm_modules.label_guard = True
+        logger.info('Withhold-labels mode: reference file not loaded; prompts are checked for label text')
+    else:
+        gt_dict, gt_data = load_ground_truth(args.gt_file, logger)
+
     # Determine localIds to process
     # Always filter by GT if available (original behavior: GT-only processing)
     if args.localIds:
@@ -5556,6 +5587,15 @@ def main():
         'root_cause_inferences': [_convert_to_serializable(asdict(r)) for r in root_cause_inferences]
     }
     
+    if args.withhold_labels:
+        # Recorded only in label-free runs, so historical-mode output is unchanged.
+        results['summary'].update({
+            'inference_mode': 'withhold_labels',
+            'model': args.llm_model,
+            'local_ids': localIds,
+            'sample_file': args.sample_file,
+        })
+
     # Exclude semantic_embedding (too large)
     for f in results['features']:
         if 'semantic_embedding' in f and isinstance(f['semantic_embedding'], list):

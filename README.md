@@ -112,8 +112,26 @@ They are not an independent prediction result and should not be reported as one.
 Stage 1 is the closest the shipped artifacts come to a label-free result.
 
 Running stages 01 to 03 again needs `arvo.db` (set `ARVO_DB_PATH`), an ARVO checkout
-(set `ARVO_ROOT`, default `~/ARVO`) and `OPENAI_API_KEY`. Stage 03 samples with
-temperature 0.7, so a new run will not reproduce the shipped outputs exactly.
+(set `ARVO_ROOT`, default `~/ARVO`) and `OPENAI_API_KEY`. With the default model
+(`o4-mini`) Stage 03 sends no temperature and asks for `reasoning_effort="medium"`
+(falling back to the provider default), so a new run will not reproduce the shipped
+outputs exactly.
+
+### Label-free runs
+
+By default Stage 03 still behaves as it did for the shipped artifacts (labels loaded
+when `--gt-file` exists). `--withhold-labels` never opens the reference file, takes
+cases only from `--localIds` or `--sample-file`, refuses to resume from old checkpoints
+(their features were filled from the reference file), and checks every prompt for label
+text before sending it (`code/label_isolation.py`, `tests/test_label_isolation.py`):
+
+```bash
+python code/03_llm_inference_modules.py --withhold-labels   --sample-file docs/validation/sample_2026-11-28.csv --output validation-run.json
+```
+
+No label-free run has been made yet. The pre-registered validation protocol (24 cases,
+independent adjudication) is `docs/VALIDATION_PROTOCOL.md`; what has and has not been
+shown, claim by claim, and the expected cost of that run are in `docs/RESEARCH_STATUS.md`.
 
 ## Limits of the evaluation
 
@@ -130,8 +148,13 @@ temperature 0.7, so a new run will not reproduce the shipped outputs exactly.
   not carry over to other bug types.
 - **Simple baselines are competitive.** On the 52-case slice, ARVO's `submodule_bug`
   flag is also 0 for every case, so the rule baseline is the same as always predicting
-  Main: 82.69% accuracy. The per-case stage alone reaches 84.62%. The synthesis stage scored lower (65.38%): it
-  changed 14 per-case answers, fixing 2 and breaking 12 (`docs/appendix/`).
+  Main: 82.69% accuracy. Per-case answers for these 52 cases reach 84.62% (8/15 Dependency
+  predictions correct, 8/9 Dependency cases found), and the pilot's final output 65.38%.
+  These two come from **different runs**: the per-case answers in
+  `docs/appendix/stage1_vs_stage3_disagreements.csv` are the 517-case run's Module 1
+  checkpoint, while the pilot's final output comes from a separate run whose extracted
+  features differ for all 52 cases. The table's "14 changed, 2 fixed, 12 broken" is
+  therefore a comparison between runs, not evidence about what Stage 3 does within one run.
 - **The shipped ground-truth files are subsets.** `ground_truth_uuv517.json` and
   `ground_truth_uuv52.json` were extracted from the stored evaluation output because
   the full label file (about 520 MB) is not distributed. Reproduction therefore checks

@@ -93,7 +93,7 @@ LLM Inference Results
 
 2. **개별 Root Cause 추론** (LLM):
    - 각 취약점에 대해 LLM으로 Root Cause 추론
-   - **GT와 독립적으로 수행** (GT 정보가 프롬프트에 포함되지 않음)
+   - **GT 라벨(type/dependency)은 프롬프트에 포함되지 않음**. 단, `--gt-file`이 있으면 규칙 출력인 `workaround_detected`가 GT 파일에서 복사되어 "Workaround Detected (heuristic)"로 들어간다 (2026-11-28 확인)
    - Workaround 패치 감지에 집중
    - Deterministic workaround detection 사용 (명확한 경우)
    - **중요**: GT 검증은 Module 3에서 수행됨
@@ -126,7 +126,7 @@ LLM Inference Results
 - **구조적 특성 활용**: patch-crash distance, patch semantic type, control-flow only 등 정량적 증거 제공
 - **submodule_bug 정보**: DB에서 조회하여 프롬프트에 포함 (경로만 보고 판단하는 것을 방지)
 - **workaround_detected**: GT에서 로드하거나 구조적 특성으로 계산
-- **주의**: GT 정보는 프롬프트에 포함되지 않음 (GT와 독립적인 추론)
+- **주의**: GT 라벨은 프롬프트에 포함되지 않지만, `workaround_detected`는 GT 파일 값이 우선 사용된다 (위 참고)
 
 ---
 

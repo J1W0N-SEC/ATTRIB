@@ -1245,6 +1245,11 @@ def _is_internal_module(self, module_name: str, project_name: str) -> bool:
 
 ### 최근 평가 결과 요약
 
+> **2026-11-28 정정:** 아래 "Paper Values"는 Stage 3 출력이며, Stage 3는 프롬프트에서 휴리스틱
+> 라벨을 봤다. 독립적인 성능 수치가 아니다. Ablation 행의 Stage 1/2 값(85.49% / 78.14% / 47.00%,
+> 85.49% / 73.24% / 46.43%)은 단계마다 다른 집계 방식에서 나온 값이다. 하나의 집계 규칙으로 계산한
+> 값과 라벨 노출 여부는 `docs/RESEARCH_STATUS.md` 4절과 README를 따른다.
+
 ```
 ================================================================================
 📊 PAPER METRICS SUMMARY (Phase 2 - LLM Evaluation)

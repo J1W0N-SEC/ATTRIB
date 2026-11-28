@@ -37,32 +37,46 @@ evaluation files with the stored ones, and exits non-zero if anything differs.
 
 Last run 2026-11-28 (Python 3.14, numpy 2.x): both recomputed files match the stored
 `evaluation_results_uuv517.json` and `evaluation_results_uuv52_regen.json` on all 54
-comparable fields, and all 30 README values are reproduced. The ARVO-baseline fields
+comparable fields, and all 32 README values are reproduced. The ARVO-baseline fields
 (`bha_*`, `arvo_baseline`) are not compared because they need `arvo.db`; without it the
 evaluator writes 0 for them.
 
 Read the per-class numbers first. Type accuracy alone is not evidence of skill here:
 on the 517-case slice it equals what a model that always answers `Main_Project_Specific`
-would score.
+would score. Every figure is agreement with heuristic labels, not correctness, and no
+independent validation has been run.
 
-Recomputed from the shipped artifacts:
+Final pipeline output (Stage 3), recomputed from the shipped artifacts. **Stage 3 was
+shown heuristic labels in its prompts** (next section), so these figures describe its
+output; they are not an independent result:
 
 | Slice | Cases (Main / Dep) | Dependency precision | Dependency recall | Dependency F1 | Main F1 | Type accuracy | Sub-group type match |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | 517 (use-of-uninitialized-value) | 448 / 69 | 0.500 (41/82) | 0.594 (41/69) | 0.543 | 0.922 | 86.65% | 70.40% (88/125) |
 | 52 (pilot) | 43 / 9 | 0.304 (7/23) | 0.778 (7/9) | 0.438 | 0.750 | 65.38% | 64.29% (9/14) |
 
-Baselines and per-stage results on the 517-case slice. These are the figures from the
-earlier draft paper; each one is now reproduced from the shipped artifacts:
+Baselines and per-stage results on the 517-case slice, with one counting rule for every
+row (a missing or Unknown answer is wrong; see `docs/RESEARCH_STATUS.md`, section 4).
+The label-free result is Stage 1:
 
-| Setting | Type accuracy | Balanced accuracy | Dependency precision | Dependency recall | Reproduced from |
+| Setting | Type accuracy | Balanced accuracy | Dependency precision | Dependency recall | Saw labels? |
 | --- | --- | --- | --- | --- | --- |
-| ARVO `submodule_bug` rule (the flag is 0 for all 517 cases, so this equals always predicting Main) | 86.65% | 50.00% | 0.00% | 0.00% | `arvo_baseline` block stored in the evaluation file (computed with `arvo.db` when it was written) |
-| Stage 1 only (per-case LLM) | 85.49% | 78.14% | 47.00% | 68.12% | Module 1 checkpoint, with the draft's counting (below) |
-| Stage 2 only (sub-groups) | 85.49% | 73.24% | 46.43% | 56.52% | Module 2 checkpoint, with the draft's counting (below) |
-| Stages 1-3 (final) | 86.65% | 75.13% | 50.00% | 59.42% | final evaluation rows |
+| ARVO `submodule_bug` rule (the flag is 0 for all 517 cases, so this equals always predicting Main) | 86.65% | 50.00% | 0.00% | 0.00% | no |
+| Stage 1 only (per-case LLM) | 85.30% | 78.03% | 47.47% (47/99) | 68.12% | no (sees the `workaround_detected` rule input) |
+| Stage 2 only (sub-groups) | 82.40% | 71.45% | 46.43% (39/84) | 56.52% | no |
+| Stages 1-3 (final) | 86.65% | 75.13% | 50.00% | 59.42% | **yes** |
 
-The draft counted non-answers differently in each stage:
+The baseline row is the `arvo_baseline` block stored in the evaluation file (computed with
+`arvo.db` when it was written); the stage rows come from the Module 1 and Module 2
+checkpoints and the final evaluation rows.
+
+The earlier draft paper reported different Stage 1 and Stage 2 figures because it counted
+non-answers differently in each stage:
+
+| Setting (draft counting) | Type accuracy | Balanced accuracy | Dependency precision | Dependency recall |
+| --- | --- | --- | --- | --- |
+| Stage 1 only | 85.49% | 78.14% | 47.00% | 68.12% |
+| Stage 2 only | 85.49% | 73.24% | 46.43% | 56.52% |
 
 - **Stage 1:** the checkpoint has 99 Dependency, 416 Main and 1 Unknown answer, and one
   case is missing. The draft figures come out exactly when the missing case counts as
@@ -72,19 +86,12 @@ The draft counted non-answers differently in each stage:
 - **Stage 2:** 8 sub-groups (16 cases) were Unknown. The draft figures come out exactly
   when those cases count as Main.
 
-Counting every Unknown or missing answer as wrong instead:
-
-| Setting | Type accuracy | Balanced accuracy | Dependency precision | Dependency recall |
-| --- | --- | --- | --- | --- |
-| Stage 1 only | 85.30% | 78.03% | 47.47% (47/99) | 68.12% |
-| Stage 2 only | 82.40% | 71.45% | 46.43% (39/84) | 56.52% |
-
-So the final pipeline matches the baseline's accuracy while recovering 41 of 69
-Dependency-labelled cases, at the cost of 41 Main-labelled cases predicted as
-Dependency. Half of the Dependency predictions disagree with the labels. The per-case
-stage alone has higher balanced accuracy (78.14% vs. 75.13%) and recall, so the later
-stages mainly trade recall for a small precision gain. They do this even though Stage
-3 had partial access to the labels, as described next.
+So the label-free per-case stage recovers 47 of 69 Dependency-labelled cases (the
+baseline recovers none), and 52 of its 99 Dependency predictions disagree with the
+labels. The final output matches the baseline's accuracy with 41 of 69 recovered and 41
+Main-labelled cases predicted as Dependency, but Stage 3 saw the labels, so it cannot be
+credited with that result or compared with Stage 1 (which still has the higher balanced
+accuracy, 78.03% vs. 75.13%, and recall).
 
 ### Stage 3 was shown the heuristic labels
 

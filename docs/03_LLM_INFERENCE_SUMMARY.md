@@ -195,9 +195,16 @@ LLM Inference Results
    - Confidence Score 조정
    - **Ground Truth와의 비교 및 불일치 분석** (discrepancy analysis)
    - **중요**: GT 검증은 Module 3에서만 수행됨
+   - **주의 (2026-11-28 확인)**: 이 단계는 "검증"에 그치지 않는다. `--gt-file`이 로드되면
+     `_generate_group_based_reasoning` 프롬프트에 Sub-Group 앞쪽 5개 케이스의 휴리스틱
+     규칙·타입·의존성이 들어가고, 최종 타입은 이 프롬프트의 응답에서 파싱된다. 저장된
+     517건 결과에서 125개 응답 중 117개(481건)가 휴리스틱 GT를 언급한다. 따라서 Module 3
+     지표는 독립적인 예측 성능이 아니라, 라벨을 일부 본 상태에서의 일치도다
+     (README의 "Stage 3 was shown the heuristic labels" 참조).
 
 **최적화**:
-- 단일 케이스 Sub-Group은 Module 3 스킵 (Module 1 결과 직접 사용)
+- 코드에는 단일 케이스 Sub-Group에서 Module 3를 건너뛰는 분기가 없다. 저장된 결과에서도
+  단일 케이스 Sub-Group(517건 실행 8개, 52건 실행 4개)이 모두 Module 3 LLM 추론을 거쳤다.
 
 **출력**:
 - `RootCauseInference`: Sub-Group별 최종 추론 결과
